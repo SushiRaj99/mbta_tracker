@@ -1,0 +1,5 @@
+[env:esp32-s3-devkitc-1]
+build_flags =
+    -DWIFI_SSID=\"YOUR_SSID\"
+    -DWIFI_PASSWORD=\"YOUR_PASSWORD\"
+    -DMBTA_API_KEY=\"YOUR_MBTA_API_KEY\"
