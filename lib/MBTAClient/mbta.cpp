@@ -1,3 +1,4 @@
+#ifdef ARDUINO
 #include "mbta.h"
 #include <Arduino.h>
 #include <WiFiClientSecure.h>
@@ -7,38 +8,38 @@
 
 static const char* MBTA_BASE_URL = "https://api-v3.mbta.com";
 
-MBTAClient::MBTAClient(const String& apiKey) : _apiKey(apiKey) {}
+MBTAClient::MBTAClient(const std::string& apiKey) : _apiKey(apiKey) {}
 
-String MBTAClient::buildApiUrl(const String& resource, const String& params) {
-  String url = String(MBTA_BASE_URL) + "/" + resource;
-  url += params.isEmpty() ? "?" : "?" + params + "&";
+std::string MBTAClient::buildApiUrl(const std::string& resource, const std::string& params) {
+  std::string url = std::string(MBTA_BASE_URL) + "/" + resource;
+  url += params.empty() ? "?" : "?" + params + "&";
   url += "api_key=" + _apiKey;
   return url;
 }
 
-String MBTAClient::queryAPI(const String& url) {
+std::string MBTAClient::queryAPI(const std::string& url) {
   WiFiClientSecure client;
   client.setInsecure();
   HTTPClient http;
   http.useHTTP10(true);
-  http.begin(client, url);
+  http.begin(client, url.c_str());
   int code = http.GET();
   if (code != 200) {
     Serial.printf("HTTP error %d\n", code);
     http.end();
     return "";
   }
-  String body = http.getString();
+  std::string body = http.getString().c_str();
   http.end();
   return body;
 }
 
-Route MBTAClient::fetchRoute(const String& line) {
+Route MBTAClient::fetchRoute(const std::string& line) {
   Route route;
   route.line = line;
 
-  String body = queryAPI(buildApiUrl("routes/" + line));
-  if (body.isEmpty()) return route;
+  std::string body = queryAPI(buildApiUrl("routes/" + line));
+  if (body.empty()) return route;
 
   JsonDocument filter;
   filter["data"]["attributes"]["direction_destinations"][0] = true;
@@ -51,16 +52,14 @@ Route MBTAClient::fetchRoute(const String& line) {
     return route;
   }
 
-  route.direction0 = doc["data"]["attributes"]["direction_destinations"][0].as<String>();
-  route.direction1 = doc["data"]["attributes"]["direction_destinations"][1].as<String>();
+  route.direction0 = doc["data"]["attributes"]["direction_destinations"][0] | "";
+  route.direction1 = doc["data"]["attributes"]["direction_destinations"][1] | "";
   return route;
 }
 
 std::vector<Train> MBTAClient::fetchTrains(const Route& route) {
-  std::vector<Train> trains;
-
-  String body = queryAPI(buildApiUrl("vehicles", "filter[route]=" + route.line + "&include=stop"));
-  if (body.isEmpty()) return trains;
+  std::string body = queryAPI(buildApiUrl("vehicles", "filter[route]=" + route.line + "&include=stop"));
+  if (body.empty()) return {};
 
   JsonDocument filter;
   filter["data"][0]["attributes"]["direction_id"] = true;
@@ -74,7 +73,7 @@ std::vector<Train> MBTAClient::fetchTrains(const Route& route) {
   DeserializationError err = deserializeJson(doc, body, DeserializationOption::Filter(filter));
   if (err) {
     Serial.printf("JSON error: %s\n", err.c_str());
-    return trains;
+    return {};
   }
 
   return parseTrains(doc);
@@ -83,20 +82,21 @@ std::vector<Train> MBTAClient::fetchTrains(const Route& route) {
 std::vector<Train> MBTAClient::parseTrains(JsonDocument& doc) {
   std::vector<Train> trains;
 
-  std::map<String, String> stops;
+  std::map<std::string, std::string> stops;
   for (JsonObject stop : doc["included"].as<JsonArray>()) {
-    stops[stop["id"].as<String>()] = stop["attributes"]["name"].as<String>();
+    stops[stop["id"] | ""] = stop["attributes"]["name"] | "";
   }
 
   for (JsonObject vehicle : doc["data"].as<JsonArray>()) {
-    String stopId = vehicle["relationships"]["stop"]["data"]["id"].as<String>();
+    std::string stopId = vehicle["relationships"]["stop"]["data"]["id"] | "";
     Train t;
-    t.label       = vehicle["attributes"]["label"].as<String>();
+    t.label       = vehicle["attributes"]["label"] | "";
     t.directionId = vehicle["attributes"]["direction_id"];
-    t.status      = vehicle["attributes"]["current_status"].as<String>();
+    t.status      = vehicle["attributes"]["current_status"] | "";
     t.stopName    = stops.count(stopId) ? stops[stopId] : stopId;
     trains.push_back(t);
   }
 
   return trains;
 }
+#endif

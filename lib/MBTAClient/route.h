@@ -1,8 +1,8 @@
 #pragma once
-#include <Arduino.h>
+#include <string>
 
 struct Route {
-    String line;
-    String direction0;
-    String direction1;
+  std::string line;
+  std::string direction0;
+  std::string direction1;
 };

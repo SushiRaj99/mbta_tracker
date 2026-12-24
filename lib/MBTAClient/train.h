@@ -1,9 +1,9 @@
 #pragma once
-#include <Arduino.h>
+#include <string>
 
 struct Train {
-    String label;
-    int directionId;
-    String status;
-    String stopName;
+  std::string label;
+  int directionId;
+  std::string status;
+  std::string stopName;
 };

@@ -2,19 +2,12 @@
 #include <WiFi.h>
 #include "mbta.h"
 #include "config.h"
+#include "app.h"
 
 MBTAClient mbta(MBTA_API_KEY);
 
 Config config;
 std::vector<Route> activeRoutes;
-
-std::vector<Route> fetchActiveRoutes(const Config& cfg) {
-  std::vector<Route> routes;
-  for (auto& [enabled, line] : cfg.all()) {
-    if (enabled) routes.push_back(mbta.fetchRoute(line));
-  }
-  return routes;
-}
 
 void connectWiFi() {
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
@@ -33,7 +26,7 @@ void setup() {
   delay(1000);
   connectWiFi();
 
-  activeRoutes = fetchActiveRoutes(config);
+  activeRoutes = fetchActiveRoutes(mbta, config);
   for (auto& route : activeRoutes) {
     Serial.printf("Tracking: %s | dir0: %s | dir1: %s\n",
       route.line.c_str(), route.direction0.c_str(), route.direction1.c_str());
