@@ -1,9 +1,20 @@
 #include <Arduino.h>
 #include <WiFi.h>
-#include <WiFiClientSecure.h>
-#include <HTTPClient.h>
-#include <ArduinoJson.h>
-#include <map>
+#include "mbta.h"
+#include "config.h"
+
+MBTAClient mbta(MBTA_API_KEY);
+
+Config config;
+std::vector<Route> activeRoutes;
+
+std::vector<Route> fetchActiveRoutes(const Config& cfg) {
+  std::vector<Route> routes;
+  for (auto& [enabled, line] : cfg.all()) {
+    if (enabled) routes.push_back(mbta.fetchRoute(line));
+  }
+  return routes;
+}
 
 void connectWiFi() {
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
@@ -17,68 +28,29 @@ void connectWiFi() {
   Serial.println(WiFi.localIP());
 }
 
-String httpGet(const String& url) {
-  WiFiClientSecure client;
-  client.setInsecure();
-  HTTPClient http;
-  http.useHTTP10(true);
-  http.begin(client, url);
-  int code = http.GET();
-  if (code != 200) {
-    Serial.printf("HTTP error %d\n", code);
-    http.end();
-    return "";
-  }
-  String body = http.getString();
-  http.end();
-  return body;
-}
-
-void fetchTrains() {
-  String body = httpGet(
-    "https://api-v3.mbta.com/vehicles?filter[route]=Orange&include=stop&api_key=" + String(MBTA_API_KEY)
-  );
-  if (body.isEmpty()) return;
-
-  JsonDocument filter;
-  filter["data"][0]["attributes"]["direction_id"] = true;
-  filter["data"][0]["attributes"]["current_status"] = true;
-  filter["data"][0]["attributes"]["label"] = true;
-  filter["data"][0]["relationships"]["stop"]["data"]["id"] = true;
-  filter["included"][0]["id"] = true;
-  filter["included"][0]["attributes"]["name"] = true;
-
-  JsonDocument doc;
-  DeserializationError err = deserializeJson(doc, body, DeserializationOption::Filter(filter));
-  if (err) {
-    Serial.printf("JSON error: %s\n", err.c_str());
-    return;
-  }
-
-  std::map<String, String> stops;
-  for (JsonObject stop : doc["included"].as<JsonArray>()) {
-    stops[stop["id"].as<String>()] = stop["attributes"]["name"].as<String>();
-  }
-
-  Serial.println("--- Orange Line trains ---");
-  for (JsonObject vehicle : doc["data"].as<JsonArray>()) {
-    int dir            = vehicle["attributes"]["direction_id"];
-    const char* status = vehicle["attributes"]["current_status"];
-    const char* label  = vehicle["attributes"]["label"];
-    String stopId      = vehicle["relationships"]["stop"]["data"]["id"].as<String>();
-    String name        = stops.count(stopId) ? stops[stopId] : stopId;
-    Serial.printf("Train %s | %s | %s | %s\n",
-      label, dir == 0 ? "-> Forest Hills" : "-> Oak Grove", status, name.c_str());
-  }
-}
-
 void setup() {
   Serial.begin(115200);
   delay(1000);
   connectWiFi();
+
+  activeRoutes = fetchActiveRoutes(config);
+  for (auto& route : activeRoutes) {
+    Serial.printf("Tracking: %s | dir0: %s | dir1: %s\n",
+      route.line.c_str(), route.direction0.c_str(), route.direction1.c_str());
+  }
 }
 
 void loop() {
-  fetchTrains();
+  for (auto& route : activeRoutes) {
+    auto trains = mbta.fetchTrains(route);
+    Serial.printf("--- %s trains ---\n", route.line.c_str());
+    for (auto& train : trains) {
+      Serial.printf("Train %s | -> %s | %s | %s\n",
+        train.label.c_str(),
+        train.directionId == 0 ? route.direction0.c_str() : route.direction1.c_str(),
+        train.status.c_str(),
+        train.stopName.c_str());
+    }
+  }
   delay(10000);
 }
