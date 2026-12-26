@@ -54,6 +54,19 @@ Route MBTAClient::fetchRoute(const std::string& line) {
 
   route.direction0 = doc["data"]["attributes"]["direction_destinations"][0] | "";
   route.direction1 = doc["data"]["attributes"]["direction_destinations"][1] | "";
+
+  std::string stopBody = queryAPI(buildApiUrl("stops", "filter[route]=" + line + "&direction_id=0"));
+  if (!stopBody.empty()) {
+    JsonDocument stopFilter;
+    stopFilter["data"][0]["id"] = true;
+    JsonDocument stopDoc;
+    deserializeJson(stopDoc, stopBody, DeserializationOption::Filter(stopFilter));
+    for (JsonObject stop : stopDoc["data"].as<JsonArray>()) {
+      std::string id = stop["id"] | "";
+      if (!id.empty()) route.stopIds.push_back(id);
+    }
+  }
+
   return route;
 }
 
@@ -68,6 +81,7 @@ std::vector<Train> MBTAClient::fetchTrains(const Route& route) {
   filter["data"][0]["relationships"]["stop"]["data"]["id"] = true;
   filter["included"][0]["id"] = true;
   filter["included"][0]["attributes"]["name"] = true;
+  filter["included"][0]["relationships"]["parent_station"]["data"]["id"] = true;
 
   JsonDocument doc;
   DeserializationError err = deserializeJson(doc, body, DeserializationOption::Filter(filter));
@@ -82,18 +96,23 @@ std::vector<Train> MBTAClient::fetchTrains(const Route& route) {
 std::vector<Train> MBTAClient::parseTrains(JsonDocument& doc) {
   std::vector<Train> trains;
 
-  std::map<std::string, std::string> stops;
+  std::map<std::string, std::string> stopNames;
+  std::map<std::string, std::string> stopParents;
   for (JsonObject stop : doc["included"].as<JsonArray>()) {
-    stops[stop["id"] | ""] = stop["attributes"]["name"] | "";
+    std::string id = stop["id"] | "";
+    stopNames[id]   = stop["attributes"]["name"] | "";
+    std::string parentId = stop["relationships"]["parent_station"]["data"]["id"] | "";
+    if (!parentId.empty()) stopParents[id] = parentId;
   }
 
   for (JsonObject vehicle : doc["data"].as<JsonArray>()) {
-    std::string stopId = vehicle["relationships"]["stop"]["data"]["id"] | "";
+    std::string platformId = vehicle["relationships"]["stop"]["data"]["id"] | "";
     Train t;
     t.label       = vehicle["attributes"]["label"] | "";
     t.directionId = vehicle["attributes"]["direction_id"];
     t.status      = vehicle["attributes"]["current_status"] | "";
-    t.stopName    = stops.count(stopId) ? stops[stopId] : stopId;
+    t.stopId      = stopParents.count(platformId) ? stopParents[platformId] : platformId;
+    t.stopName    = stopNames.count(platformId)   ? stopNames[platformId]   : platformId;
     trains.push_back(t);
   }
 

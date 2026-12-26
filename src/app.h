@@ -6,8 +6,8 @@
 
 inline std::vector<Route> fetchActiveRoutes(MBTAClientInterface& client, const Config& cfg) {
   std::vector<Route> routes;
-  for (auto& [enabled, line] : cfg.all()) {
-    if (enabled) routes.push_back(client.fetchRoute(line));
+  for (auto& lc : cfg.all()) {
+    if (lc.enabled) routes.push_back(client.fetchRoute(lc.routeId));
   }
   return routes;
 }
