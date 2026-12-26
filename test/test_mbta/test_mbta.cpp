@@ -10,8 +10,8 @@ void test_config_all_returns_all_lines() {
 
 void test_fetchActiveRoutes_returns_only_enabled_lines() {
   Config cfg;
-  cfg.orangeLine.first = false;
-  cfg.blueLine.first = true;
+  cfg.orangeLine.enabled = false;
+  cfg.blueLine.enabled = true;
 
   StubMBTAClient stub;
   auto routes = fetchActiveRoutes(stub, cfg);
@@ -22,7 +22,7 @@ void test_fetchActiveRoutes_returns_only_enabled_lines() {
 
 void test_fetchActiveRoutes_populates_direction_names() {
   Config cfg;
-  cfg.orangeLine.first = true;
+  cfg.orangeLine.enabled = true;
 
   StubMBTAClient stub;
   auto routes = fetchActiveRoutes(stub, cfg);
@@ -33,7 +33,7 @@ void test_fetchActiveRoutes_populates_direction_names() {
 
 void test_fetchActiveRoutes_empty_when_none_enabled() {
   Config cfg;
-  cfg.orangeLine.first = false;
+  cfg.orangeLine.enabled = false;
 
   StubMBTAClient stub;
   auto routes = fetchActiveRoutes(stub, cfg);
