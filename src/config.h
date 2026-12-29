@@ -10,11 +10,13 @@ struct LineConfig {
   bool        enabled;
   std::string routeId;
   uint8_t     r, g, b;
+  std::string startStop = "";
+  std::string endStop   = "";
 };
 
 struct Config {
   LineConfig redLine    = {false, "Red",      255,   0,   0};
-  LineConfig orangeLine = {true,  "Orange",   255, 100,   0};
+  LineConfig orangeLine = {true,  "Orange",   255, 100,   0, "Oak Grove", "Downtown Crossing"};
   LineConfig greenLineB = {false, "Green-B",    0, 200,   0};
   LineConfig greenLineC = {false, "Green-C",    0, 200,   0};
   LineConfig greenLineD = {false, "Green-D",    0, 200,   0};

@@ -2,17 +2,16 @@
 #include <WiFi.h>
 #include <FastLED.h>
 #include <memory>
+#include <algorithm>
 #include "mbta.h"
 #include "LEDDriver.h"
 #include "TrainToLED.h"
 #include "config.h"
 
-
 struct RouteDisplay {
   Route                      route;
-  std::vector<CRGB>          leds0;
-  std::vector<CRGB>          leds1;
-  std::unique_ptr<LEDDriver> driver;
+  std::vector<CRGB>          dir0, dir1;
+  std::unique_ptr<LEDDriver> driver0, driver1;
   TrainToLED                 mapper;
 };
 
@@ -20,16 +19,16 @@ MBTAClient                mbta(MBTA_API_KEY);
 Config                    config;
 std::vector<RouteDisplay> displays;
 
-static void registerStrips(int lineIdx, CRGB* leds0, CRGB* leds1, int n) {
+static void registerStrips(int lineIdx, CRGB* dir0, CRGB* dir1, int n) {
   switch (lineIdx) {
-    case 0: FastLED.addLeds<WS2812B,  6, GRB>(leds0, n); FastLED.addLeds<WS2812B,  7, GRB>(leds1, n); break;
-    case 1: FastLED.addLeds<WS2812B,  4, GRB>(leds0, n); FastLED.addLeds<WS2812B,  5, GRB>(leds1, n); break;
-    case 2: FastLED.addLeds<WS2812B,  8, GRB>(leds0, n); FastLED.addLeds<WS2812B,  9, GRB>(leds1, n); break;
-    case 3: FastLED.addLeds<WS2812B, 10, GRB>(leds0, n); FastLED.addLeds<WS2812B, 11, GRB>(leds1, n); break;
-    case 4: FastLED.addLeds<WS2812B, 12, GRB>(leds0, n); FastLED.addLeds<WS2812B, 13, GRB>(leds1, n); break;
-    case 5: FastLED.addLeds<WS2812B, 14, GRB>(leds0, n); FastLED.addLeds<WS2812B, 15, GRB>(leds1, n); break;
-    case 6: FastLED.addLeds<WS2812B, 16, GRB>(leds0, n); FastLED.addLeds<WS2812B, 17, GRB>(leds1, n); break;
-    case 7: FastLED.addLeds<WS2812B, 18, GRB>(leds0, n); FastLED.addLeds<WS2812B, 21, GRB>(leds1, n); break;
+    case 0: FastLED.addLeds<WS2812B,  6, GRB>(dir0, n); FastLED.addLeds<WS2812B,  7, GRB>(dir1, n); break;
+    case 1: FastLED.addLeds<WS2812B,  4, GRB>(dir0, n); FastLED.addLeds<WS2812B,  5, GRB>(dir1, n); break;
+    case 2: FastLED.addLeds<WS2812B,  8, GRB>(dir0, n); FastLED.addLeds<WS2812B,  9, GRB>(dir1, n); break;
+    case 3: FastLED.addLeds<WS2812B, 10, GRB>(dir0, n); FastLED.addLeds<WS2812B, 11, GRB>(dir1, n); break;
+    case 4: FastLED.addLeds<WS2812B, 12, GRB>(dir0, n); FastLED.addLeds<WS2812B, 13, GRB>(dir1, n); break;
+    case 5: FastLED.addLeds<WS2812B, 14, GRB>(dir0, n); FastLED.addLeds<WS2812B, 15, GRB>(dir1, n); break;
+    case 6: FastLED.addLeds<WS2812B, 16, GRB>(dir0, n); FastLED.addLeds<WS2812B, 17, GRB>(dir1, n); break;
+    case 7: FastLED.addLeds<WS2812B, 18, GRB>(dir0, n); FastLED.addLeds<WS2812B, 21, GRB>(dir1, n); break;
   }
 }
 
@@ -55,15 +54,39 @@ void setup() {
     Route route = mbta.fetchRoute(lc.routeId);
     if (route.stopIds.empty()) continue;
 
+    auto& names = route.stopNames;
+    auto& ids   = route.stopIds;
+    if (!lc.startStop.empty()) {
+      auto it = std::find(names.begin(), names.end(), lc.startStop);
+      if (it != names.end()) {
+        int idx = (int)std::distance(names.begin(), it);
+        names.erase(names.begin(), names.begin() + idx);
+        ids.erase(ids.begin(), ids.begin() + idx);
+      }
+    }
+    if (!lc.endStop.empty()) {
+      auto it = std::find(names.begin(), names.end(), lc.endStop);
+      if (it != names.end()) {
+        int idx = (int)std::distance(names.begin(), it);
+        names.erase(names.begin() + idx + 1, names.end());
+        ids.erase(ids.begin() + idx + 1, ids.end());
+      }
+    }
+
     Serial.printf("%s: %s → %s\n",
       route.line.c_str(), route.direction0.c_str(), route.direction1.c_str());
 
-    int n = LEDDriver::numLeds(route.stopIds.size(), NUM_SPACER_LEDS);
-    displays.push_back({route, std::vector<CRGB>(n), std::vector<CRGB>(n),
-                         nullptr, TrainToLED(route, lc.r, lc.g, lc.b, NUM_SPACER_LEDS)});
+    int nSta   = (int)route.stopIds.size();
+    int nTotal = nSta + (nSta - 1) * NUM_SPACER_LEDS;
+
+    displays.push_back({route,
+                        std::vector<CRGB>(nTotal), std::vector<CRGB>(nTotal),
+                        nullptr, nullptr,
+                        TrainToLED(route, lc.r, lc.g, lc.b, NUM_SPACER_LEDS)});
     auto& d = displays.back();
-    registerStrips(i, d.leds0.data(), d.leds1.data(), n);
-    d.driver = std::make_unique<LEDDriver>(d.leds0, d.leds1);
+    registerStrips(i, d.dir0.data(), d.dir1.data(), nTotal);
+    d.driver0 = std::make_unique<LEDDriver>(d.dir0, nSta);
+    d.driver1 = std::make_unique<LEDDriver>(d.dir1, nSta);
   }
 
   FastLED.setBrightness(150);
@@ -78,15 +101,19 @@ void loop() {
     lastFetch = now;
     for (auto& d : displays) {
       auto trains = mbta.fetchTrains(d.route);
+      if (trains.empty()) continue;
       Serial.printf("--- %s trains ---\n", d.route.line.c_str());
       for (auto& t : trains)
         Serial.printf("  %s | dir%d | %s | %s\n",
           t.label.c_str(), t.directionId, t.status.c_str(), t.stopName.c_str());
-      d.driver->setFrame(d.mapper.buildStrip(trains, 0),
-                         d.mapper.buildStrip(trains, 1));
+      d.driver0->setFrame(d.mapper.stationsFrame(trains, 0), d.mapper.spacersFrame(trains, 0));
+      d.driver1->setFrame(d.mapper.stationsFrame(trains, 1), d.mapper.spacersFrame(trains, 1));
     }
   }
 
-  for (auto& d : displays)
-    d.driver->tick();
+  for (auto& d : displays) {
+    d.driver0->tick();
+    d.driver1->tick();
+  }
+  FastLED.show();
 }

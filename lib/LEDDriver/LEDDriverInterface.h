@@ -11,7 +11,7 @@ struct LEDEntry {
 class LEDDriverInterface {
 public:
   virtual ~LEDDriverInterface() = default;
-  virtual void setFrame(const std::vector<LEDEntry>& strip0,
-                        const std::vector<LEDEntry>& strip1) = 0;
+  virtual void setFrame(const std::vector<LEDEntry>& stations,
+                        const std::vector<LEDEntry>& spacers) = 0;
   virtual void tick() = 0;
 };

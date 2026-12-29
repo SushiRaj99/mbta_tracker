@@ -21,11 +21,10 @@ std::string MBTAClient::queryAPI(const std::string& url) {
   WiFiClientSecure client;
   client.setInsecure();
   HTTPClient http;
-  http.useHTTP10(true);
   http.begin(client, url.c_str());
   int code = http.GET();
+  Serial.printf("HTTP %d: %s\n", code, url.c_str());
   if (code != 200) {
-    Serial.printf("HTTP error %d\n", code);
     http.end();
     return "";
   }
@@ -59,11 +58,15 @@ Route MBTAClient::fetchRoute(const std::string& line) {
   if (!stopBody.empty()) {
     JsonDocument stopFilter;
     stopFilter["data"][0]["id"] = true;
+    stopFilter["data"][0]["attributes"]["name"] = true;
     JsonDocument stopDoc;
     deserializeJson(stopDoc, stopBody, DeserializationOption::Filter(stopFilter));
     for (JsonObject stop : stopDoc["data"].as<JsonArray>()) {
       std::string id = stop["id"] | "";
-      if (!id.empty()) route.stopIds.push_back(id);
+      if (!id.empty()) {
+        route.stopIds.push_back(id);
+        route.stopNames.push_back(stop["attributes"]["name"] | "");
+      }
     }
   }
 
