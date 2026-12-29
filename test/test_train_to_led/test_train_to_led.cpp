@@ -89,6 +89,34 @@ void test_stopped_at_uses_line_color() {
   TEST_ASSERT_EQUAL(0,   entries[0].b);
 }
 
+void test_in_transit_at_terminal_stop_dir1_is_skipped() {
+  TrainToLED mapper(makeRoute(), 255, 100, 0);
+  auto entries = mapper.spacersFrame({makeTrain(1, "IN_TRANSIT_TO", "stop-2")}, 1);
+  TEST_ASSERT_EQUAL(0, entries.size());
+}
+
+void test_in_transit_multi_spacer_indices() {
+  TrainToLED mapper(makeRoute(), 255, 100, 0, 2);
+  auto entries = mapper.spacersFrame({makeTrain(0, "IN_TRANSIT_TO", "stop-1")}, 0);
+  TEST_ASSERT_EQUAL(2, entries.size());
+  TEST_ASSERT_EQUAL(0, entries[0].index);
+  TEST_ASSERT_EQUAL(1, entries[1].index);
+}
+
+void test_in_transit_multi_spacer_gradient_dir0() {
+  TrainToLED mapper(makeRoute(), 255, 100, 0, 2);
+  auto entries = mapper.spacersFrame({makeTrain(0, "IN_TRANSIT_TO", "stop-1")}, 0);
+  TEST_ASSERT_EQUAL(2, entries.size());
+  TEST_ASSERT_LESS_THAN(entries[1].r, entries[0].r);
+}
+
+void test_in_transit_multi_spacer_gradient_dir1() {
+  TrainToLED mapper(makeRoute(), 255, 100, 0, 2);
+  auto entries = mapper.spacersFrame({makeTrain(1, "IN_TRANSIT_TO", "stop-1")}, 1);
+  TEST_ASSERT_EQUAL(2, entries.size());
+  TEST_ASSERT_GREATER_THAN(entries[1].r, entries[0].r);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_stopped_at_maps_to_station_index);
@@ -99,6 +127,10 @@ int main() {
   RUN_TEST(test_direction_filters_stations_correctly);
   RUN_TEST(test_unknown_stop_is_skipped);
   RUN_TEST(test_in_transit_at_terminal_stop_is_skipped);
+  RUN_TEST(test_in_transit_at_terminal_stop_dir1_is_skipped);
   RUN_TEST(test_stopped_at_uses_line_color);
+  RUN_TEST(test_in_transit_multi_spacer_indices);
+  RUN_TEST(test_in_transit_multi_spacer_gradient_dir0);
+  RUN_TEST(test_in_transit_multi_spacer_gradient_dir1);
   UNITY_END();
 }
