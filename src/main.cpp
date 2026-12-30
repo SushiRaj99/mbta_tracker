@@ -3,20 +3,20 @@
 #include <FastLED.h>
 #include <memory>
 #include <algorithm>
-#include "mbta.h"
+#include "MBTAStream.h"
 #include "LEDDriver.h"
 #include "TrainToLED.h"
 #include "config.h"
 
 struct RouteDisplay {
-  Route                      route;
-  std::vector<CRGB>          dir0, dir1;
-  std::unique_ptr<LEDDriver> driver0, driver1;
-  TrainToLED                 mapper;
+  Route                        route;
+  std::vector<CRGB>            dir0, dir1;
+  std::unique_ptr<LEDDriver>   driver0, driver1;
+  std::unique_ptr<MBTAStream>  stream;
+  TrainToLED                   mapper;
 };
 
-MBTAClient                mbta(MBTA_API_KEY);
-Config                    config;
+Config config;
 std::vector<RouteDisplay> displays;
 
 static void registerStrips(int lineIdx, CRGB* dir0, CRGB* dir1, int n) {
@@ -51,7 +51,8 @@ void setup() {
     auto& lc = lines[i];
     if (!lc.enabled) continue;
 
-    Route route = mbta.fetchRoute(lc.routeId);
+    auto stream = std::make_unique<MBTAStream>(MBTA_API_KEY);
+    Route route = stream->connect(lc.routeId);
     if (route.stopIds.empty()) continue;
 
     auto& names = route.stopNames;
@@ -81,33 +82,34 @@ void setup() {
 
     displays.push_back({route,
                         std::vector<CRGB>(nTotal), std::vector<CRGB>(nTotal),
-                        nullptr, nullptr,
+                        nullptr, nullptr, nullptr,
                         TrainToLED(route, lc.r, lc.g, lc.b, NUM_SPACER_LEDS)});
     auto& d = displays.back();
     registerStrips(i, d.dir0.data(), d.dir1.data(), nTotal);
     d.driver0 = std::make_unique<LEDDriver>(d.dir0, nSta);
     d.driver1 = std::make_unique<LEDDriver>(d.dir1, nSta);
+    d.stream  = std::move(stream);
   }
 
   FastLED.setBrightness(150);
 }
 
-unsigned long lastFetch = 0;
-
 void loop() {
-  unsigned long now = millis();
+  for (auto& d : displays) {
+    if (!d.stream->isConnected()) {
+      Serial.printf("Reconnecting %s stream...\n", d.route.line.c_str());
+      d.stream->connect(d.route.line);
+    }
 
-  if (now - lastFetch >= FETCH_INTERVAL_MS) {
-    lastFetch = now;
-    for (auto& d : displays) {
-      auto trains = mbta.fetchTrains(d.route);
-      if (trains.empty()) continue;
+    std::vector<Train> trains;
+    if (d.stream->poll(trains)) {
       Serial.printf("--- %s trains ---\n", d.route.line.c_str());
       for (auto& t : trains)
         Serial.printf("  %s | dir%d | %s | %s\n",
           t.label.c_str(), t.directionId, t.status.c_str(), t.stopName.c_str());
       d.driver0->setFrame(d.mapper.stationsFrame(trains, 0), d.mapper.spacersFrame(trains, 0));
       d.driver1->setFrame(d.mapper.stationsFrame(trains, 1), d.mapper.spacersFrame(trains, 1));
+      FastLED.show();
     }
   }
 
@@ -115,5 +117,5 @@ void loop() {
     d.driver0->tick();
     d.driver1->tick();
   }
-  FastLED.show();
+  yield();
 }

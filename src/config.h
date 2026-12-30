@@ -3,8 +3,7 @@
 #include <string>
 #include <vector>
 
-static constexpr unsigned long FETCH_INTERVAL_MS = 10000;
-static constexpr int           NUM_SPACER_LEDS    = 1;
+static constexpr int NUM_SPACER_LEDS = 1;
 
 struct LineConfig {
   bool        enabled;
