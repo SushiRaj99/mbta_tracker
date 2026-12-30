@@ -1,4 +1,0 @@
-Project-specific libraries. Each library lives in its own subdirectory.
-
-MBTAClient — HTTP client for the MBTA V3 API. Fetches route info and
-vehicle positions. Returns structured Train and Route objects.
