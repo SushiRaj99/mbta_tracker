@@ -21,7 +21,9 @@ void LEDDriver::tick() {
   unsigned long now = millis();
   animProgress += (float)(now - lastTickMs) / animPeriodMs;
   lastTickMs = now;
-  if (animProgress >= 1.0f) animProgress -= 1.0f;
+  if (animProgress >= 1.0f) {
+    animProgress -= 1.0f;
+  }
 
   uint8_t pulse = (uint8_t)(255.0f * (0.6f + 0.4f * sinf(animProgress * 2.0f * M_PI)));
 
